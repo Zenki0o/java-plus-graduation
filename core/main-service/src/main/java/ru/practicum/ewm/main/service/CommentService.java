@@ -6,7 +6,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.ewm.main.dto.Dtos.*;
+import ru.practicum.ewm.main.dto.CommentDto;
+import ru.practicum.ewm.main.dto.CommentModeration;
+import ru.practicum.ewm.main.dto.CommentRequest;
+import ru.practicum.ewm.main.dto.CommentUpdate;
 import ru.practicum.ewm.main.exception.ApiException;
 import ru.practicum.ewm.main.mapper.DtoMapper;
 import ru.practicum.ewm.main.model.*;
@@ -32,13 +35,7 @@ public class CommentService {
         EventEntity event = entities.event(request.eventId());
         if (event.getState() != EventState.PUBLISHED)
             throw ApiException.conflict("Event is not published");
-        CommentEntity comment = new CommentEntity();
-        comment.setText(request.text());
-        comment.setCreated(LocalDateTime.now());
-        comment.setAuthor(author);
-        comment.setEvent(event);
-        comment.setStatus(CommentStatus.PENDING);
-        return mapper.commentDto(comments.save(comment));
+        return mapper.commentDto(comments.save(mapper.newComment(request, author, event)));
     }
 
     public List<CommentDto> getUserComments(long userId, int from, int size) {
@@ -89,7 +86,7 @@ public class CommentService {
         if (events != null && !events.isEmpty())
             spec = spec.and((root, query, cb) -> root.get("event").get("id").in(events));
         if (states != null && !states.isEmpty()) {
-            List<CommentStatus> parsed = states.stream().map(this::commentStatus).toList();
+            List<CommentStatus> parsed = states.stream().map(CommentStatus::from).toList();
             spec = spec.and((root, query, cb) -> root.get("status").in(parsed));
         }
         if (rangeStart != null)
@@ -103,7 +100,7 @@ public class CommentService {
     @Transactional
     public CommentDto moderateComment(long commentId, CommentModeration moderation) {
         CommentEntity comment = entities.comment(commentId);
-        CommentStatus status = commentStatus(moderation.status());
+        CommentStatus status = CommentStatus.from(moderation.status());
         if (status != CommentStatus.PUBLISHED && status != CommentStatus.REJECTED)
             throw ApiException.badRequest("Status must be PUBLISHED or REJECTED");
         if (comment.getStatus() == status)
@@ -124,13 +121,5 @@ public class CommentService {
         if (!comment.getAuthor().getId().equals(userId))
             throw ApiException.notFound("Comment does not belong to user");
         return comment;
-    }
-
-    private CommentStatus commentStatus(String value) {
-        try {
-            return CommentStatus.valueOf(value);
-        } catch (RuntimeException e) {
-            throw ApiException.badRequest("Unknown comment status: " + value);
-        }
     }
 }

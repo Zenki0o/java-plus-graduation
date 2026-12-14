@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.ewm.main.dto.Dtos.*;
 import ru.practicum.ewm.main.exception.ApiException;
 import ru.practicum.ewm.main.model.*;
 import ru.practicum.ewm.main.repository.*;

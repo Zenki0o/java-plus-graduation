@@ -10,7 +10,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.practicum.ewm.main.dto.Dtos.*;
+import ru.practicum.ewm.main.dto.EventFullDto;
+import ru.practicum.ewm.main.dto.EventRequest;
+import ru.practicum.ewm.main.dto.EventShortDto;
+import ru.practicum.ewm.main.dto.EventUpdate;
 import ru.practicum.ewm.main.exception.ApiException;
 import ru.practicum.ewm.main.model.*;
 import ru.practicum.ewm.main.repository.*;
@@ -36,28 +39,15 @@ public class EventService {
     @Transactional
     public EventFullDto createEvent(long userId, EventRequest request) {
         validateEventDate(request.eventDate());
-        EventEntity event = new EventEntity();
-        event.setTitle(request.title());
-        event.setAnnotation(request.annotation());
-        event.setDescription(request.description());
-        event.setEventDate(request.eventDate());
-        event.setCreatedOn(LocalDateTime.now());
-        event.setPaid(Boolean.TRUE.equals(request.paid()));
-        event.setParticipantLimit(request.participantLimit() == null ? 0 : request.participantLimit());
-        event.setRequestModeration(!Boolean.FALSE.equals(request.requestModeration()));
-        event.setLat(request.location().lat());
-        event.setLon(request.location().lon());
-        event.setInitiator(entities.user(userId));
-        event.setCategory(entities.category(request.category()));
-        event.setState(EventState.PENDING);
-        return mapper.fullDto(events.save(event));
+        EventEntity event = mapper.newEvent(request, entities.user(userId), entities.category(request.category()));
+        return toFull(events.save(event));
     }
 
     public EventFullDto getUserEvent(long userId, long eventId) {
         EventEntity event = entities.event(eventId);
         if (!event.getInitiator().getId().equals(userId))
             throw ApiException.notFound("Event was not found for user");
-        return mapper.fullDto(event);
+        return toFull(event);
     }
 
     @Transactional
@@ -67,14 +57,13 @@ public class EventService {
             throw ApiException.conflict("Published event cannot be changed");
         applyUpdate(event, update);
         if (update.stateAction() != null) {
-            if ("SEND_TO_REVIEW".equals(update.stateAction()))
-                event.setState(EventState.PENDING);
-            else if ("CANCEL_REVIEW".equals(update.stateAction()))
-                event.setState(EventState.CANCELED);
-            else
-                throw ApiException.badRequest("Unknown user stateAction");
+            switch (update.stateAction()) {
+                case SEND_TO_REVIEW -> event.setState(EventState.PENDING);
+                case CANCEL_REVIEW -> event.setState(EventState.CANCELED);
+                default -> throw ApiException.badRequest("Unknown user stateAction");
+            }
         }
-        return mapper.fullDto(event);
+        return toFull(event);
     }
 
     @Transactional
@@ -82,19 +71,22 @@ public class EventService {
         EventEntity event = entities.event(eventId);
         applyUpdate(event, update);
         if (update.stateAction() != null) {
-            if ("PUBLISH_EVENT".equals(update.stateAction())) {
-                if (event.getState() != EventState.PENDING)
-                    throw ApiException.conflict("Only pending events can be published");
-                event.setState(EventState.PUBLISHED);
-                event.setPublishedOn(LocalDateTime.now());
-            } else if ("REJECT_EVENT".equals(update.stateAction())) {
-                if (event.getState() == EventState.PUBLISHED)
-                    throw ApiException.conflict("Published event cannot be rejected");
-                event.setState(EventState.CANCELED);
-            } else
-                throw ApiException.badRequest("Unknown admin stateAction");
+            switch (update.stateAction()) {
+                case PUBLISH_EVENT -> {
+                    if (event.getState() != EventState.PENDING)
+                        throw ApiException.conflict("Only pending events can be published");
+                    event.setState(EventState.PUBLISHED);
+                    event.setPublishedOn(LocalDateTime.now());
+                }
+                case REJECT_EVENT -> {
+                    if (event.getState() == EventState.PUBLISHED)
+                        throw ApiException.conflict("Published event cannot be rejected");
+                    event.setState(EventState.CANCELED);
+                }
+                default -> throw ApiException.badRequest("Unknown admin stateAction");
+            }
         }
-        return mapper.fullDto(event);
+        return toFull(event);
     }
 
     public EventFullDto getPublicEvent(long id, String ip, String app) {
@@ -102,14 +94,14 @@ public class EventService {
         if (event.getState() != EventState.PUBLISHED)
             throw ApiException.notFound("Published event was not found");
         statistics.recordHit("/events/" + id, ip, app);
-        return mapper.fullDto(event);
+        return toFull(event);
     }
 
     public List<EventShortDto> getUserEvents(long userId, int from, int size) {
         entities.user(userId);
         List<EventEntity> all = events.findAll((root, query, cb) -> cb.equal(root.get("initiator").get("id"), userId),
                 new OffsetPageRequest(from, size, Sort.by("id").descending())).getContent();
-        return mapper.shortDtos(all);
+        return toShort(all);
     }
 
     public List<EventFullDto> searchAdminEvents(List<Long> usersFilter, List<String> states, List<Long> categoryIds,
@@ -118,7 +110,7 @@ public class EventService {
         if (usersFilter != null && !usersFilter.isEmpty())
             spec = spec.and((r, q, cb) -> r.get("initiator").get("id").in(usersFilter));
         if (states != null && !states.isEmpty()) {
-            List<EventState> parsed = states.stream().map(this::eventState).toList();
+            List<EventState> parsed = states.stream().map(EventState::from).toList();
             spec = spec.and((r, q, cb) -> r.get("state").in(parsed));
         }
         if (categoryIds != null && !categoryIds.isEmpty())
@@ -130,8 +122,7 @@ public class EventService {
         if (rangeStart != null && rangeEnd != null && rangeStart.isAfter(rangeEnd)) {
             throw ApiException.badRequest("rangeStart must not be after rangeEnd");
         }
-        return events.findAll(spec, new OffsetPageRequest(from, size, Sort.by("eventDate"))).getContent().stream()
-                .map(mapper::fullDto).toList();
+        return toFull(events.findAll(spec, new OffsetPageRequest(from, size, Sort.by("eventDate"))).getContent());
     }
 
     public List<EventShortDto> searchPublicEvents(String text, List<Long> categoryIds, Boolean paid,
@@ -156,10 +147,12 @@ public class EventService {
             spec = spec.and((r, q, cb) -> cb.equal(r.get("paid"), paid));
         spec = spec.and((r, q, cb) -> cb.between(r.get("eventDate"), start, end));
         List<EventEntity> found = events.findAll(spec);
+        Map<Long, Long> confirmed = confirmed(found);
         Map<Long, Long> viewCounts = statistics.views(found);
         List<EventShortDto> result = found.stream().filter(e -> !onlyAvailable || e.getParticipantLimit() == 0
-                || requests.countByEvent_IdAndStatus(e.getId(), RequestStatus.CONFIRMED) < e.getParticipantLimit())
-                .map(e -> mapper.shortDto(e, viewCounts.getOrDefault(e.getId(), 0L)))
+                || confirmed.getOrDefault(e.getId(), 0L) < e.getParticipantLimit())
+                .map(e -> mapper.shortDto(e, confirmed.getOrDefault(e.getId(), 0L),
+                        viewCounts.getOrDefault(e.getId(), 0L)))
                 .collect(Collectors.toCollection(ArrayList::new));
         if ("VIEWS".equals(sort))
             result.sort(Comparator.comparing(EventShortDto::views).reversed());
@@ -200,11 +193,25 @@ public class EventService {
             throw ApiException.badRequest("Event date must be at least two hours in the future");
     }
 
-    private EventState eventState(String value) {
-        try {
-            return EventState.valueOf(value);
-        } catch (RuntimeException e) {
-            throw ApiException.badRequest("Unknown event state: " + value);
-        }
+    private EventFullDto toFull(EventEntity event) {
+        return toFull(List.of(event)).getFirst();
+    }
+
+    private List<EventFullDto> toFull(List<EventEntity> found) {
+        Map<Long, Long> confirmed = confirmed(found);
+        Map<Long, Long> views = statistics.views(found);
+        return found.stream()
+                .map(event -> mapper.fullDto(event, confirmed.getOrDefault(event.getId(), 0L),
+                        views.getOrDefault(event.getId(), 0L)))
+                .toList();
+    }
+
+    private List<EventShortDto> toShort(List<EventEntity> found) {
+        Map<Long, Long> confirmed = confirmed(found);
+        return mapper.shortDtos(found, confirmed, statistics.views(found));
+    }
+
+    private Map<Long, Long> confirmed(List<EventEntity> found) {
+        return requests.confirmedCounts(found.stream().map(EventEntity::getId).toList());
     }
 }
