@@ -1,14 +1,36 @@
 services:
-  stats-server:
-    ports:
-      - "9090:9090"
-
   stats-db:
     image: postgres:16.1
-
-  ewm-service:
     ports:
-      - "8080:8080"
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: stats
+      POSTGRES_USER: ${STATS_DB_USER:-stats}
+      POSTGRES_PASSWORD: ${STATS_DB_PASSWORD:-stats}
+    volumes:
+      - stats-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   ewm-db:
     image: postgres:16.1
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: ewm
+      POSTGRES_USER: ${MAIN_DB_USER:-ewm}
+      POSTGRES_PASSWORD: ${MAIN_DB_PASSWORD:-ewm}
+    volumes:
+      - main-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  stats-data:
+  main-data:
