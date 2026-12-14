@@ -8,7 +8,7 @@ spring:
         locator:
           enabled: false
       routes:
-        - id: ewm-main-service
-          uri: lb://ewm-main-service
+        - id: main-service
+          uri: lb://main-service
           predicates:
             - Path=/admin/**,/users/**,/categories/**,/compilations/**,/events/**,/comments/**

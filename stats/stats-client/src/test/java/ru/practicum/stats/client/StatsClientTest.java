@@ -127,7 +127,7 @@ class StatsClientTest {
     @Test
     void resolvesStatsServerThroughDiscoveryClient() {
         ServiceInstance instance = new DefaultServiceInstance(
-                "ewm-stats-service", "ewm-stats-service", "127.0.0.1", 9090, false);
+                "stats-server", "stats-server", "127.0.0.1", 9090, false);
         DiscoveryClient discovery = new DiscoveryClient() {
             @Override
             public String description() {
@@ -141,7 +141,7 @@ class StatsClientTest {
 
             @Override
             public List<String> getServices() {
-                return List.of("ewm-stats-service");
+                return List.of("stats-server");
             }
         };
         RestTemplate template = new RestTemplate();
@@ -149,7 +149,7 @@ class StatsClientTest {
         bound.expect(requestTo("http://127.0.0.1:9090/hit"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withCreatedEntity(null));
-        StatsClient discovered = new StatsClient(discovery, "ewm-stats-service", template);
+        StatsClient discovered = new StatsClient(discovery, "stats-server", template);
         discovered.saveHit(new EndpointHit(null, "ewm", "/events/1", "::1", START));
         bound.verify();
     }

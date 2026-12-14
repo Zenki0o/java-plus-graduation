@@ -19,4 +19,4 @@ management:
 
 ewm:
   stats-server:
-    service-id: ewm-stats-service
+    service-id: stats-server

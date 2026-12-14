@@ -7,7 +7,7 @@
         <artifactId>core</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
-    <artifactId>ewm-main-service</artifactId>
+    <artifactId>main-service</artifactId>
 
     <dependencies>
         <dependency>

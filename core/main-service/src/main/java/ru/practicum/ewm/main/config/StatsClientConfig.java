@@ -10,7 +10,7 @@ import ru.practicum.stats.client.StatsClient;
 public class StatsClientConfig {
     @Bean
     public StatsClient statsClient(DiscoveryClient discoveryClient,
-            @Value("${ewm.stats-server.service-id:ewm-stats-service}") String serviceId) {
+            @Value("${ewm.stats-server.service-id:stats-server}") String serviceId) {
         return new StatsClient(discoveryClient, serviceId);
     }
 }
