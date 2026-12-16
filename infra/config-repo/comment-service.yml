@@ -1,0 +1,62 @@
+server:
+  port: 0
+
+spring:
+  datasource:
+    url: ${COMMENT_DB_URL:jdbc:postgresql://localhost:5433/ewm}
+    username: ${COMMENT_DB_USERNAME:ewm}
+    password: ${COMMENT_DB_PASSWORD:ewm}
+    hikari:
+      connection-init-sql: CREATE SCHEMA IF NOT EXISTS comment_svc
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: comment_svc
+        hbm2ddl.create_namespaces: true
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: BASIC
+    loadbalancer:
+      clients:
+        user-service:
+          retry:
+            max-retries-on-same-service-instance: 0
+            max-retries-on-next-service-instance: 1
+            retry-on-all-operations: false
+        event-service:
+          retry:
+            max-retries-on-same-service-instance: 0
+            max-retries-on-next-service-instance: 1
+            retry-on-all-operations: false
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 5
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        ignore-exceptions:
+          - 'feign.FeignException$FeignClientException'
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
