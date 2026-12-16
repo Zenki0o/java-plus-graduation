@@ -1,10 +1,10 @@
 package ru.practicum.ewm.event.service;
 
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
-final class Pagination {
-    private Pagination() {
-    }
+@UtilityClass
+class Pagination {
 
     static <T> List<T> slice(List<T> list, int from, int size) {
         if (from >= list.size()) {

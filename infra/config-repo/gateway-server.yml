@@ -7,131 +7,46 @@ spring:
       discovery:
         locator:
           enabled: false
+      default-filters:
+        - name: Retry
+          args:
+            retries: 2
+            statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+            methods: GET
+            exceptions:
+              - java.io.IOException
+            backoff:
+              firstBackoff: 100ms
+              maxBackoff: 500ms
       routes:
         - id: comment-by-event
           uri: lb://comment-service
           order: -20
           predicates:
-            - Path=/events/*/comments,/events/*/comments/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
+            - Path=/events/*/comments/**
 
         - id: request-by-event
           uri: lb://request-service
           order: -20
           predicates:
-            - Path=/users/*/events/*/requests,/users/*/events/*/requests/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
-
-        - id: request-service-read
-          uri: lb://request-service
-          order: -10
-          predicates:
-            - Method=GET
-            - Path=/users/*/requests,/users/*/requests/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
+            - Path=/users/*/events/*/requests/**
 
         - id: request-service
           uri: lb://request-service
-          order: -5
           predicates:
-            - Path=/users/*/requests,/users/*/requests/**
-
-        - id: comment-service-read
-          uri: lb://comment-service
-          order: -10
-          predicates:
-            - Method=GET
-            - Path=/users/*/comments,/users/*/comments/**,/comments/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
+            - Path=/users/*/requests/**
 
         - id: comment-service
           uri: lb://comment-service
-          order: -5
           predicates:
-            - Path=/users/*/comments,/users/*/comments/**,/comments/**
-
-        - id: user-service-read
-          uri: lb://user-service
-          order: -10
-          predicates:
-            - Method=GET
-            - Path=/admin/users,/admin/users/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
+            - Path=/users/*/comments/**,/comments/**
 
         - id: user-service
           uri: lb://user-service
           predicates:
-            - Path=/admin/users,/admin/users/**
-
-        - id: event-service-read
-          uri: lb://event-service
-          order: -10
-          predicates:
-            - Method=GET
-            - Path=/admin/categories,/admin/categories/**,/admin/events,/admin/events/**,/admin/compilations,/admin/compilations/**,/categories,/categories/**,/compilations,/compilations/**,/events,/events/**,/users/*/events,/users/*/events/**
-          filters:
-            - name: Retry
-              args:
-                retries: 2
-                statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
-                methods: GET
-                exceptions:
-                  - java.io.IOException
-                backoff:
-                  firstBackoff: 100ms
-                  maxBackoff: 500ms
+            - Path=/admin/users/**
 
         - id: event-service
           uri: lb://event-service
           predicates:
-            - Path=/admin/categories,/admin/categories/**,/admin/events,/admin/events/**,/admin/compilations,/admin/compilations/**,/categories,/categories/**,/compilations,/compilations/**,/events,/events/**,/users/*/events,/users/*/events/**
+            - Path=/admin/categories/**,/admin/events/**,/admin/compilations/**,/categories/**,/compilations/**,/events/**,/users/*/events/**

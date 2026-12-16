@@ -4,8 +4,7 @@ import feign.FeignException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -26,11 +25,10 @@ import ru.practicum.ewm.comment.model.CommentStatus;
 import ru.practicum.ewm.comment.repository.CommentRepository;
 import ru.practicum.ewm.comment.repository.OffsetPageRequest;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class CommentService {
-    private static final Logger log = LoggerFactory.getLogger(CommentService.class);
-
     private final CommentRepository comments;
 
     private final EventClient events;

@@ -1,14 +1,13 @@
 package ru.practicum.ewm.request.client;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 import ru.practicum.ewm.request.exception.DependencyUnavailableException;
 
+@Slf4j
 @Component
 public class EventClientFallback implements FallbackFactory<EventClient> {
-    private static final Logger log = LoggerFactory.getLogger(EventClientFallback.class);
 
     @Override
     public EventClient create(Throwable cause) {

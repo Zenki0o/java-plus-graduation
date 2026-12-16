@@ -1,14 +1,13 @@
 package ru.practicum.ewm.comment.client;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 import ru.practicum.ewm.comment.exception.DependencyUnavailableException;
 
+@Slf4j
 @Component
 public class UserClientFallback implements FallbackFactory<UserClient> {
-    private static final Logger log = LoggerFactory.getLogger(UserClientFallback.class);
 
     @Override
     public UserClient create(Throwable cause) {

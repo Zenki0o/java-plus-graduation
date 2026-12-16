@@ -1,18 +1,16 @@
 package ru.practicum.ewm.event.service;
 
 import feign.FeignException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import ru.practicum.ewm.event.client.RemoteCalls;
 import ru.practicum.ewm.event.client.UserClient;
 import ru.practicum.ewm.event.dto.UserShortDto;
 import ru.practicum.ewm.event.exception.DependencyUnavailableException;
 
+@Slf4j
 @Component
 public class UserLookup {
-    private static final Logger log = LoggerFactory.getLogger(UserLookup.class);
-
     private final UserClient users;
 
     public UserLookup(UserClient users) {

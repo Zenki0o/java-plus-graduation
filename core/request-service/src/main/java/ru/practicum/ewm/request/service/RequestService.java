@@ -5,8 +5,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.practicum.ewm.request.client.EventClient;
@@ -23,11 +22,10 @@ import ru.practicum.ewm.request.model.ParticipationRequestEntity;
 import ru.practicum.ewm.request.model.RequestStatus;
 import ru.practicum.ewm.request.repository.ParticipationRequestRepository;
 
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class RequestService {
-    private static final Logger log = LoggerFactory.getLogger(RequestService.class);
-
     private final ParticipationRequestRepository requests;
 
     private final EventClient events;

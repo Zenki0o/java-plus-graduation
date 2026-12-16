@@ -3,13 +3,12 @@ package ru.practicum.ewm.request.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
+import lombok.experimental.UtilityClass;
 import ru.practicum.ewm.request.exception.ApiException;
 
-public final class RemoteCalls {
+@UtilityClass
+public class RemoteCalls {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-
-    private RemoteCalls() {
-    }
 
     public static RuntimeException translate(FeignException exception) {
         String message = readMessage(exception);
