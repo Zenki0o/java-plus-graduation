@@ -7,8 +7,46 @@ spring:
       discovery:
         locator:
           enabled: false
+      default-filters:
+        - name: Retry
+          args:
+            retries: 2
+            statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+            methods: GET
+            exceptions:
+              - java.io.IOException
+            backoff:
+              firstBackoff: 100ms
+              maxBackoff: 500ms
       routes:
-        - id: main-service
-          uri: lb://main-service
+        - id: comment-by-event
+          uri: lb://comment-service
+          order: -20
           predicates:
-            - Path=/admin/**,/users/**,/categories/**,/compilations/**,/events/**,/comments/**
+            - Path=/events/*/comments/**
+
+        - id: request-by-event
+          uri: lb://request-service
+          order: -20
+          predicates:
+            - Path=/users/*/events/*/requests/**
+
+        - id: request-service
+          uri: lb://request-service
+          predicates:
+            - Path=/users/*/requests/**
+
+        - id: comment-service
+          uri: lb://comment-service
+          predicates:
+            - Path=/users/*/comments/**,/comments/**
+
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/admin/users/**
+
+        - id: event-service
+          uri: lb://event-service
+          predicates:
+            - Path=/admin/categories/**,/admin/events/**,/admin/compilations/**,/categories/**,/compilations/**,/events/**,/users/*/events/**
