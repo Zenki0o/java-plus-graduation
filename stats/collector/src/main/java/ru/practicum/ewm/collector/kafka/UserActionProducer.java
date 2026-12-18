@@ -9,11 +9,11 @@ import ru.practicum.ewm.stats.avro.UserActionAvro;
 
 @Component
 public class UserActionProducer {
-    private final KafkaTemplate<String, SpecificRecordBase> kafkaTemplate;
+    private final KafkaTemplate<Long, SpecificRecordBase> kafkaTemplate;
 
     private final String topic;
 
-    public UserActionProducer(KafkaTemplate<String, SpecificRecordBase> kafkaTemplate,
+    public UserActionProducer(KafkaTemplate<Long, SpecificRecordBase> kafkaTemplate,
             @Value("${collector.kafka.topic}") String topic) {
         this.kafkaTemplate = kafkaTemplate;
         this.topic = topic;
@@ -21,7 +21,7 @@ public class UserActionProducer {
 
     public void send(UserActionAvro action) {
         try {
-            kafkaTemplate.send(topic, String.valueOf(action.getUserId()), action).get(10, TimeUnit.SECONDS);
+            kafkaTemplate.send(topic, action.getUserId(), action).get(10, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while publishing a user action", exception);

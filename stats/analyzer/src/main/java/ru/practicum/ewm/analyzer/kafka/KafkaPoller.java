@@ -11,11 +11,11 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.WakeupException;
-import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.Deserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class KafkaPoller<T> implements Runnable {
+public class KafkaPoller<K, T> implements Runnable {
     private static final Logger log = LoggerFactory.getLogger(KafkaPoller.class);
 
     private final String bootstrapServers;
@@ -26,7 +26,9 @@ public class KafkaPoller<T> implements Runnable {
 
     private final String clientId;
 
-    private final Class<?> deserializer;
+    private final Class<? extends Deserializer<K>> keyDeserializer;
+
+    private final Class<? extends Deserializer<T>> valueDeserializer;
 
     private final Duration pollTimeout;
 
@@ -34,28 +36,30 @@ public class KafkaPoller<T> implements Runnable {
 
     private volatile boolean running = true;
 
-    private volatile KafkaConsumer<String, T> consumer;
+    private volatile KafkaConsumer<K, T> consumer;
 
-    public KafkaPoller(String bootstrapServers, String topic, String groupId, String clientId, Class<?> deserializer,
+    public KafkaPoller(String bootstrapServers, String topic, String groupId, String clientId,
+            Class<? extends Deserializer<K>> keyDeserializer, Class<? extends Deserializer<T>> valueDeserializer,
             Duration pollTimeout, RecordHandler<T> handler) {
         this.bootstrapServers = bootstrapServers;
         this.topic = topic;
         this.groupId = groupId;
         this.clientId = clientId;
-        this.deserializer = deserializer;
+        this.keyDeserializer = keyDeserializer;
+        this.valueDeserializer = valueDeserializer;
         this.pollTimeout = pollTimeout;
         this.handler = handler;
     }
 
     @Override
     public void run() {
-        KafkaConsumer<String, T> kafkaConsumer = new KafkaConsumer<>(properties());
+        KafkaConsumer<K, T> kafkaConsumer = new KafkaConsumer<>(properties());
         consumer = kafkaConsumer;
         try {
             kafkaConsumer.subscribe(List.of(topic));
             while (running) {
-                ConsumerRecords<String, T> records = kafkaConsumer.poll(pollTimeout);
-                for (ConsumerRecord<String, T> record : records) {
+                ConsumerRecords<K, T> records = kafkaConsumer.poll(pollTimeout);
+                for (ConsumerRecord<K, T> record : records) {
                     TopicPartition partition = new TopicPartition(record.topic(), record.partition());
                     try {
                         if (record.value() != null) {
@@ -82,7 +86,7 @@ public class KafkaPoller<T> implements Runnable {
 
     public void wakeup() {
         running = false;
-        KafkaConsumer<String, T> current = consumer;
+        KafkaConsumer<K, T> current = consumer;
         if (current != null) {
             current.wakeup();
         }
@@ -102,8 +106,8 @@ public class KafkaPoller<T> implements Runnable {
         properties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         properties.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
         properties.put(ConsumerConfig.CLIENT_ID_CONFIG, clientId);
-        properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        properties.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, deserializer);
+        properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, keyDeserializer);
+        properties.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, valueDeserializer);
         properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         properties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         properties.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 20);

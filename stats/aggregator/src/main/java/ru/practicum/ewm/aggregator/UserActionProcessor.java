@@ -13,7 +13,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.WakeupException;
-import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.LongDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,7 +43,7 @@ public class UserActionProcessor {
 
     private final Duration pollTimeout;
 
-    private volatile KafkaConsumer<String, UserActionAvro> consumer;
+    private volatile KafkaConsumer<Long, UserActionAvro> consumer;
 
     public UserActionProcessor(KafkaTemplate<String, SpecificRecordBase> producer,
             @Value("${spring.kafka.bootstrap-servers}") String bootstrapServers,
@@ -63,14 +63,14 @@ public class UserActionProcessor {
 
     public void start() {
         Map<TopicPartition, OffsetAndMetadata> offsets = new HashMap<>();
-        KafkaConsumer<String, UserActionAvro> kafkaConsumer = new KafkaConsumer<>(properties());
+        KafkaConsumer<Long, UserActionAvro> kafkaConsumer = new KafkaConsumer<>(properties());
         consumer = kafkaConsumer;
         Runtime.getRuntime().addShutdownHook(new Thread(this::wakeup));
         try {
             kafkaConsumer.subscribe(List.of(actionsTopic));
             while (!Thread.currentThread().isInterrupted()) {
-                ConsumerRecords<String, UserActionAvro> records = kafkaConsumer.poll(pollTimeout);
-                for (ConsumerRecord<String, UserActionAvro> record : records) {
+                ConsumerRecords<Long, UserActionAvro> records = kafkaConsumer.poll(pollTimeout);
+                for (ConsumerRecord<Long, UserActionAvro> record : records) {
                     handle(record);
                     offsets.put(new TopicPartition(record.topic(), record.partition()),
                             new OffsetAndMetadata(record.offset() + 1));
@@ -100,13 +100,13 @@ public class UserActionProcessor {
     }
 
     public void wakeup() {
-        KafkaConsumer<String, UserActionAvro> current = consumer;
+        KafkaConsumer<Long, UserActionAvro> current = consumer;
         if (current != null) {
             current.wakeup();
         }
     }
 
-    private void handle(ConsumerRecord<String, UserActionAvro> record) {
+    private void handle(ConsumerRecord<Long, UserActionAvro> record) {
         UserActionAvro action = record.value();
         if (action == null || action.getActionType() == null) {
             return;
@@ -129,7 +129,7 @@ public class UserActionProcessor {
         properties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         properties.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
         properties.put(ConsumerConfig.CLIENT_ID_CONFIG, clientId);
-        properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        properties.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, LongDeserializer.class);
         properties.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, UserActionDeserializer.class);
         properties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         properties.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
