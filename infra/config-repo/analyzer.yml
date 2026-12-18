@@ -1,0 +1,33 @@
+server:
+  port: 0
+
+grpc:
+  server:
+    port: 0
+
+spring:
+  datasource:
+    url: ${ANALYZER_DB_URL:jdbc:postgresql://localhost:5432/stats}
+    username: ${ANALYZER_DB_USERNAME:${STATS_DB_USER:stats}}
+    password: ${ANALYZER_DB_PASSWORD:${STATS_DB_PASSWORD:stats}}
+    hikari:
+      connection-init-sql: CREATE SCHEMA IF NOT EXISTS analyzer
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: analyzer
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+analyzer:
+  kafka:
+    actions-topic: stats.user-actions.v1
+    actions-group: ${KAFKA_ANALYZER_ACTIONS_GROUP:stats-analyzer-actions}
+    similarity-topic: stats.events-similarity.v1
+    similarity-group: ${KAFKA_ANALYZER_SIMILARITY_GROUP:stats-analyzer-similarity}
+    poll-timeout: 1s
+  recommendation:
+    neighbors: 10

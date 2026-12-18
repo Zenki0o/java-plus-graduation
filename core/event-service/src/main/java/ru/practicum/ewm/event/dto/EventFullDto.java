@@ -7,5 +7,5 @@ public record EventFullDto(String annotation, CategoryDto category, Long confirm
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime createdOn, String description,
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime eventDate, Long id, UserShortDto initiator,
         Location location, @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime publishedOn, Boolean paid,
-        Integer participantLimit, Boolean requestModeration, String state, String title, Long views) {
+        Integer participantLimit, Boolean requestModeration, String state, String title, double rating) {
 }

@@ -21,6 +21,8 @@ import ru.practicum.ewm.request.exception.DependencyUnavailableException;
 import ru.practicum.ewm.request.model.ParticipationRequestEntity;
 import ru.practicum.ewm.request.model.RequestStatus;
 import ru.practicum.ewm.request.repository.ParticipationRequestRepository;
+import ru.practicum.stats.client.UserActionClient;
+import ru.practicum.stats.client.UserActionType;
 
 @Slf4j
 @Service
@@ -32,10 +34,14 @@ public class RequestService {
 
     private final UserClient users;
 
-    public RequestService(ParticipationRequestRepository requests, EventClient events, UserClient users) {
+    private final UserActionClient actions;
+
+    public RequestService(ParticipationRequestRepository requests, EventClient events, UserClient users,
+            UserActionClient actions) {
         this.requests = requests;
         this.events = events;
         this.users = users;
+        this.actions = actions;
     }
 
     @Transactional
@@ -61,7 +67,13 @@ public class RequestService {
         request.setRequesterId(requesterId);
         request.setStatus(!Boolean.TRUE.equals(event.requestModeration()) || event.participantLimit() == 0
                 ? RequestStatus.CONFIRMED : RequestStatus.PENDING);
-        return toDto(requests.save(request));
+        RequestDto saved = toDto(requests.save(request));
+        actions.collect(requesterId, eventId, UserActionType.REGISTER);
+        return saved;
+    }
+
+    public boolean hasConfirmed(long userId, long eventId) {
+        return requests.existsByEventIdAndRequesterIdAndStatus(eventId, userId, RequestStatus.CONFIRMED);
     }
 
     public List<RequestDto> getRequestsByRequester(long requesterId) {

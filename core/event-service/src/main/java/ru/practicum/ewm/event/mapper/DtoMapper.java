@@ -45,28 +45,28 @@ public class DtoMapper {
         return event;
     }
 
-    public EventShortDto shortDto(EventEntity entity, long confirmedRequests, long views) {
+    public EventShortDto shortDto(EventEntity entity, long confirmedRequests, double rating) {
         return new EventShortDto(entity.getAnnotation(), categoryDto(entity.getCategory()), confirmedRequests,
-                entity.getEventDate(), entity.getId(), shortUser(entity), entity.isPaid(), entity.getTitle(), views);
+                entity.getEventDate(), entity.getId(), shortUser(entity), entity.isPaid(), entity.getTitle(), rating);
     }
 
-    public EventFullDto fullDto(EventEntity entity, long confirmedRequests, long views) {
+    public EventFullDto fullDto(EventEntity entity, long confirmedRequests, double rating) {
         return new EventFullDto(entity.getAnnotation(), categoryDto(entity.getCategory()), confirmedRequests,
                 entity.getCreatedOn(), entity.getDescription(), entity.getEventDate(), entity.getId(),
                 shortUser(entity), new Location(entity.getLat(), entity.getLon()), entity.getPublishedOn(),
                 entity.isPaid(), entity.getParticipantLimit(), entity.isRequestModeration(), entity.getState().name(),
-                entity.getTitle(), views);
+                entity.getTitle(), rating);
     }
 
     public List<EventShortDto> shortDtos(List<EventEntity> events, Map<Long, Long> confirmedRequests,
-            Map<Long, Long> views) {
+            Map<Long, Double> ratings) {
         return events.stream().map(event -> shortDto(event, confirmedRequests.getOrDefault(event.getId(), 0L),
-                views.getOrDefault(event.getId(), 0L))).toList();
+                ratings.getOrDefault(event.getId(), 0.0))).toList();
     }
 
     public CompilationDto compilationDto(CompilationEntity entity, Map<Long, Long> confirmedRequests,
-            Map<Long, Long> views) {
-        return new CompilationDto(shortDtos(entity.getEvents(), confirmedRequests, views), entity.getId(),
+            Map<Long, Double> ratings) {
+        return new CompilationDto(shortDtos(entity.getEvents(), confirmedRequests, ratings), entity.getId(),
                 entity.isPinned(), entity.getTitle());
     }
 }

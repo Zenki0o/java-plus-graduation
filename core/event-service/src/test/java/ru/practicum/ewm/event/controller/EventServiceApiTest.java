@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +30,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,9 +42,10 @@ import ru.practicum.ewm.event.exception.DependencyUnavailableException;
 import ru.practicum.ewm.event.repository.CategoryRepository;
 import ru.practicum.ewm.event.repository.CompilationRepository;
 import ru.practicum.ewm.event.repository.EventRepository;
-import ru.practicum.stats.client.StatsClient;
-import ru.practicum.stats.dto.EndpointHit;
-import ru.practicum.stats.dto.ViewStats;
+import ru.practicum.stats.client.RecommendationsClient;
+import ru.practicum.stats.client.ScoredEvent;
+import ru.practicum.stats.client.UserActionClient;
+import ru.practicum.stats.client.UserActionType;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -66,7 +68,10 @@ class EventServiceApiTest {
     private EventRepository events;
 
     @Autowired
-    private TestStatsClient stats;
+    private RecordingActions actions;
+
+    @Autowired
+    private RecordingRecommendations recommendations;
 
     @MockBean
     private UserClient users;
@@ -79,8 +84,8 @@ class EventServiceApiTest {
         compilations.deleteAll();
         events.deleteAll();
         categories.deleteAll();
-        stats.hits.clear();
-        stats.readOnlyTransactions.clear();
+        actions.sent.clear();
+        recommendations.readOnlyTransactions.clear();
         when(users.getUser(anyLong())).thenAnswer(invocation -> new UserShortDto(invocation.getArgument(0), "owner"));
         when(requests.confirmedCounts(any())).thenReturn(List.of());
     }
@@ -120,11 +125,16 @@ class EventServiceApiTest {
         assertThat(read("/users/7/events/" + event).path("title").asText()).isEqualTo("Updated title");
         change("/admin/events/" + event, Map.of("stateAction", "PUBLISH_EVENT"));
         when(requests.confirmedCounts(any())).thenReturn(List.of(new ConfirmedCount(event, 1L)));
-        JsonNode published = read("/events/" + event);
+        JsonNode published = readPublic(event);
         assertThat(published.path("state").asText()).isEqualTo("PUBLISHED");
         assertThat(published.path("confirmedRequests").asLong()).isEqualTo(1);
+        assertThat(published.path("rating").asDouble()).isZero();
         assertThat(published.path("initiator").path("id").asLong()).isEqualTo(7);
-        assertThat(stats.hits).anySatisfy(hit -> assertThat(hit.getUri()).isEqualTo("/events/" + event));
+        assertThat(actions.sent).anySatisfy(action -> {
+            assertThat(action.eventId()).isEqualTo(event);
+            assertThat(action.type()).isEqualTo(UserActionType.VIEW);
+            assertThat(action.userId()).isEqualTo(7L);
+        });
         mockMvc.perform(get("/internal/events/" + event)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("PUBLISHED")).andExpect(jsonPath("$.initiatorId").value(7));
     }
@@ -136,7 +146,7 @@ class EventServiceApiTest {
         change("/admin/events/" + event, Map.of("stateAction", "PUBLISH_EVENT"));
         when(requests.confirmedCounts(any()))
                 .thenThrow(new DependencyUnavailableException("request-service is unavailable", new RuntimeException()));
-        assertThat(read("/events/" + event).path("confirmedRequests").asLong()).isZero();
+        assertThat(readPublic(event).path("confirmedRequests").asLong()).isZero();
     }
 
     @Test
@@ -161,18 +171,18 @@ class EventServiceApiTest {
         mockMvc.perform(patch("/admin/events/" + event).contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of("title", "Invalid change", "stateAction", "REJECT_EVENT"))))
                 .andExpect(status().isConflict());
-        assertThat(read("/events/" + event).path("title").asText()).isEqualTo("Original title");
+        assertThat(readPublic(event).path("title").asText()).isEqualTo("Original title");
     }
 
     @Test
     void shouldUseReadOnlyTransactionsForEventReadsAndWriteTransactionsForCreation() throws Exception {
         long category = create("/admin/categories", Map.of("name", "Concerts")).path("id").asLong();
         long event = createEvent(7L, category);
-        assertThat(stats.readOnlyTransactions).containsExactly(false);
-        stats.readOnlyTransactions.clear();
+        assertThat(recommendations.readOnlyTransactions).containsExactly(false);
+        recommendations.readOnlyTransactions.clear();
         read("/users/7/events/" + event);
         read("/users/7/events");
-        assertThat(stats.readOnlyTransactions).containsExactly(true, true);
+        assertThat(recommendations.readOnlyTransactions).containsExactly(true, true);
     }
 
     @Test
@@ -210,6 +220,30 @@ class EventServiceApiTest {
                 .getResponse().getContentAsString());
     }
 
+    @Test
+    void shouldRecommendEventsAndRejectLikeUntilTheUserAttended() throws Exception {
+        long category = create("/admin/categories", Map.of("name", "Concerts")).path("id").asLong();
+        long event = createEvent(7L, category);
+        change("/admin/events/" + event, Map.of("stateAction", "PUBLISH_EVENT"));
+        recommendations.next = List.of(new ScoredEvent(event, 0.67));
+        mockMvc.perform(get("/events/recommendations").header("X-EWM-USER-ID", 8).param("size", "5"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].eventId").value(event))
+                .andExpect(jsonPath("$[0].score").value(0.67));
+        mockMvc.perform(put("/events/" + event + "/like").header("X-EWM-USER-ID", 8))
+                .andExpect(status().isBadRequest());
+        when(requests.hasConfirmed(8L, event)).thenReturn(true);
+        mockMvc.perform(put("/events/" + event + "/like").header("X-EWM-USER-ID", 8)).andExpect(status().isNoContent());
+        assertThat(actions.sent).anySatisfy(action -> {
+            assertThat(action.userId()).isEqualTo(8L);
+            assertThat(action.type()).isEqualTo(UserActionType.LIKE);
+        });
+    }
+
+    private JsonNode readPublic(long event) throws Exception {
+        return mapper.readTree(mockMvc.perform(get("/events/" + event).header("X-EWM-USER-ID", 7))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
     private JsonNode read(String path) throws Exception {
         return mapper.readTree(mockMvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString());
@@ -218,30 +252,47 @@ class EventServiceApiTest {
     @TestConfiguration
     static class StatisticsConfiguration {
         @Bean
-        @Primary
-        TestStatsClient testStatsClient() {
-            return new TestStatsClient();
+        RecordingActions recordingActions() {
+            return new RecordingActions();
+        }
+
+        @Bean
+        RecordingRecommendations recordingRecommendations() {
+            return new RecordingRecommendations();
         }
     }
 
-    static class TestStatsClient extends StatsClient {
-        private final List<EndpointHit> hits = new ArrayList<>();
+    static class RecordingActions implements UserActionClient {
+        private final List<SentAction> sent = new ArrayList<>();
 
+        @Override
+        public void collect(long userId, long eventId, UserActionType type) {
+            sent.add(new SentAction(userId, eventId, type));
+        }
+    }
+
+    record SentAction(long userId, long eventId, UserActionType type) {
+    }
+
+    static class RecordingRecommendations implements RecommendationsClient {
         private final List<Boolean> readOnlyTransactions = new ArrayList<>();
 
-        TestStatsClient() {
-            super("http://localhost:9090");
+        private List<ScoredEvent> next = List.of();
+
+        @Override
+        public List<ScoredEvent> recommendations(long userId, int maxResults) {
+            return next;
         }
 
         @Override
-        public void saveHit(EndpointHit hit) {
-            hits.add(hit);
-        }
-
-        @Override
-        public List<ViewStats> getStats(LocalDateTime start, LocalDateTime end, List<String> uris, boolean unique) {
-            readOnlyTransactions.add(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+        public List<ScoredEvent> similarEvents(long eventId, long userId, int maxResults) {
             return List.of();
+        }
+
+        @Override
+        public Map<Long, Double> interactions(Collection<Long> eventIds) {
+            readOnlyTransactions.add(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            return Map.of();
         }
     }
 }
