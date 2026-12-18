@@ -27,7 +27,7 @@ import ru.practicum.ewm.stats.avro.UserActionAvro;
 public class UserActionProcessor {
     private static final Logger log = LoggerFactory.getLogger(UserActionProcessor.class);
 
-    private final KafkaTemplate<String, SpecificRecordBase> producer;
+    private final KafkaTemplate<Long, SpecificRecordBase> producer;
 
     private final SimilarityModel model = new SimilarityModel();
 
@@ -45,7 +45,7 @@ public class UserActionProcessor {
 
     private volatile KafkaConsumer<Long, UserActionAvro> consumer;
 
-    public UserActionProcessor(KafkaTemplate<String, SpecificRecordBase> producer,
+    public UserActionProcessor(KafkaTemplate<Long, SpecificRecordBase> producer,
             @Value("${spring.kafka.bootstrap-servers}") String bootstrapServers,
             @Value("${aggregator.kafka.actions-topic}") String actionsTopic,
             @Value("${aggregator.kafka.similarity-topic}") String similarityTopic,
@@ -120,7 +120,7 @@ public class UserActionProcessor {
                     .setScore(score.score())
                     .setTimestamp(action.getTimestamp())
                     .build();
-            producer.send(similarityTopic, score.eventA() + ":" + score.eventB(), message).join();
+            producer.send(similarityTopic, score.eventA(), message).join();
         }
     }
 
