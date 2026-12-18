@@ -1,0 +1,23 @@
+server:
+  port: 0
+
+grpc:
+  server:
+    port: 0
+
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: ru.practicum.ewm.kafka.serializer.GeneralAvroSerializer
+      acks: all
+      client-id: collector
+      properties:
+        max.block.ms: 5000
+        delivery.timeout.ms: 20000
+        request.timeout.ms: 10000
+
+collector:
+  kafka:
+    topic: stats.user-actions.v1

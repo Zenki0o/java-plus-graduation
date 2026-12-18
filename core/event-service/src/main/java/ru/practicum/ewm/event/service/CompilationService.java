@@ -79,7 +79,7 @@ public class CompilationService {
     private List<CompilationDto> toDtos(List<CompilationEntity> found) {
         List<EventEntity> events = found.stream().flatMap(compilation -> compilation.getEvents().stream()).toList();
         Map<Long, Long> confirmed = confirmedRequests.counts(events.stream().map(EventEntity::getId).toList());
-        Map<Long, Long> views = statistics.views(events);
-        return found.stream().map(compilation -> mapper.compilationDto(compilation, confirmed, views)).toList();
+        Map<Long, Double> ratings = statistics.ratings(events);
+        return found.stream().map(compilation -> mapper.compilationDto(compilation, confirmed, ratings)).toList();
     }
 }
