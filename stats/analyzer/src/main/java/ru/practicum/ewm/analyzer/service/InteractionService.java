@@ -28,12 +28,16 @@ public class InteractionService {
 
     private final EventSimilarityRepository similarities;
 
+    private final RecommendationEngine recommendations;
+
     private final int neighbors;
 
     public InteractionService(UserInteractionRepository interactions, EventSimilarityRepository similarities,
+            RecommendationEngine recommendations,
             @Value("${analyzer.recommendation.neighbors:10}") int neighbors) {
         this.interactions = interactions;
         this.similarities = similarities;
+        this.recommendations = recommendations;
         this.neighbors = neighbors;
     }
 
@@ -70,7 +74,7 @@ public class InteractionService {
     public List<ScoredEvent> similar(long eventId, long userId, int limit) {
         Set<Long> excluded = new HashSet<>(interactions.findEventIdsByUserId(userId));
         List<EventPair> pairs = similarities.findByEvent(eventId).stream().map(this::pair).toList();
-        return RecommendationEngine.similar(eventId, excluded, pairs, limit);
+        return recommendations.similar(eventId, excluded, pairs, limit);
     }
 
     @Transactional(readOnly = true)
@@ -83,14 +87,14 @@ public class InteractionService {
         List<UserRating> recent = ratings.stream().limit(limit).toList();
         List<Long> recentIds = recent.stream().map(UserRating::eventId).toList();
         List<EventPair> recentPairs = similarities.findTouching(recentIds).stream().map(this::pair).toList();
-        List<ScoredEvent> ranked = RecommendationEngine.recommend(recent, ratings, recentPairs, List.of(), limit,
+        List<ScoredEvent> ranked = recommendations.recommend(recent, ratings, recentPairs, List.of(), limit,
                 neighbors);
         if (ranked.isEmpty()) {
             return List.of();
         }
         List<Long> candidateIds = ranked.stream().map(ScoredEvent::eventId).toList();
         List<EventPair> candidatePairs = similarities.findTouching(candidateIds).stream().map(this::pair).toList();
-        return RecommendationEngine.recommend(recent, ratings, recentPairs, candidatePairs, limit, neighbors);
+        return recommendations.recommend(recent, ratings, recentPairs, candidatePairs, limit, neighbors);
     }
 
     @Transactional(readOnly = true)

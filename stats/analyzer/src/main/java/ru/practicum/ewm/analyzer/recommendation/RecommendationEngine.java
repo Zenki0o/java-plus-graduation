@@ -6,12 +6,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.stereotype.Component;
 
-public final class RecommendationEngine {
-    private RecommendationEngine() {
-    }
-
-    public static double predict(List<Neighbor> neighbors) {
+@Component
+public class RecommendationEngine {
+    public double predict(List<Neighbor> neighbors) {
         double weighted = 0.0;
         double similarities = 0.0;
         for (Neighbor neighbor : neighbors) {
@@ -27,7 +26,7 @@ public final class RecommendationEngine {
         return weighted / similarities;
     }
 
-    public static List<ScoredEvent> similar(long eventId, Set<Long> excluded, List<EventPair> pairs, int limit) {
+    public List<ScoredEvent> similar(long eventId, Set<Long> excluded, List<EventPair> pairs, int limit) {
         if (limit <= 0) {
             return List.of();
         }
@@ -40,7 +39,7 @@ public final class RecommendationEngine {
                 .toList();
     }
 
-    public static List<ScoredEvent> recommend(List<UserRating> recent, List<UserRating> all, List<EventPair> recentPairs,
+    public List<ScoredEvent> recommend(List<UserRating> recent, List<UserRating> all, List<EventPair> recentPairs,
             List<EventPair> candidatePairs, int limit, int neighbors) {
         if (recent.isEmpty() || limit <= 0) {
             return List.of();
@@ -85,7 +84,7 @@ public final class RecommendationEngine {
         return predicted;
     }
 
-    private static Neighbor neighbor(long candidate, long eventId, double rating, List<EventPair> pairs) {
+    private Neighbor neighbor(long candidate, long eventId, double rating, List<EventPair> pairs) {
         double similarity = pairs.stream()
                 .filter(pair -> pair.touches(candidate) && pair.touches(eventId))
                 .mapToDouble(EventPair::score)
