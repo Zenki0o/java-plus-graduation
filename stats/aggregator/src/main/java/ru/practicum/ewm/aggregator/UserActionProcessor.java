@@ -113,6 +113,9 @@ public class UserActionProcessor {
         }
         List<SimilarityScore> scores = model.accept(action.getUserId(), action.getEventId(),
                 ActionWeights.of(action.getActionType()));
+        if (scores.isEmpty()) {
+            return;
+        }
         for (SimilarityScore score : scores) {
             EventSimilarityAvro message = EventSimilarityAvro.newBuilder()
                     .setEventA(score.eventA())
@@ -120,8 +123,9 @@ public class UserActionProcessor {
                     .setScore(score.score())
                     .setTimestamp(action.getTimestamp())
                     .build();
-            producer.send(similarityTopic, score.eventA(), message).join();
+            producer.send(similarityTopic, score.eventA(), message);
         }
+        producer.flush();
     }
 
     private Properties properties() {
