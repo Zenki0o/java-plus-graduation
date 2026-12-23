@@ -2,6 +2,7 @@ package ru.practicum.ewm.request.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -26,6 +27,8 @@ import ru.practicum.ewm.request.client.UserClient;
 import ru.practicum.ewm.request.dto.EventSnapshot;
 import ru.practicum.ewm.request.dto.UserShortDto;
 import ru.practicum.ewm.request.repository.ParticipationRequestRepository;
+import ru.practicum.stats.client.UserActionClient;
+import ru.practicum.stats.client.UserActionType;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -46,6 +49,9 @@ class RequestServiceApiTest {
     @MockBean
     private UserClient users;
 
+    @MockBean
+    private UserActionClient actions;
+
     @BeforeEach
     void clearData() {
         requests.deleteAll();
@@ -63,6 +69,9 @@ class RequestServiceApiTest {
         mockMvc.perform(patch("/users/7/events/4/requests").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of("requestIds", List.of(requestId), "status", "CONFIRMED"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.confirmedRequests[0].status").value("CONFIRMED"));
+        verify(actions).collect(8L, 4L, UserActionType.REGISTER);
+        mockMvc.perform(get("/internal/requests/confirmed").param("userId", "8").param("eventId", "4"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").value(true));
         mockMvc.perform(post("/internal/requests/confirmed-counts").contentType(MediaType.APPLICATION_JSON)
                 .content("[4]")).andExpect(status().isOk()).andExpect(jsonPath("$[0].count").value(1));
         mockMvc.perform(patch("/users/8/requests/" + requestId + "/cancel")).andExpect(status().isOk())

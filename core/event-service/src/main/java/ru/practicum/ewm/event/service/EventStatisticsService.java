@@ -1,54 +1,54 @@
 package ru.practicum.ewm.event.service;
 
-import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import ru.practicum.ewm.event.model.EventEntity;
-import ru.practicum.stats.client.StatsClient;
-import ru.practicum.stats.client.StatsClientException;
-import ru.practicum.stats.dto.EndpointHit;
-import ru.practicum.stats.dto.ViewStats;
+import ru.practicum.stats.client.RecommendationsClient;
+import ru.practicum.stats.client.UserActionClient;
+import ru.practicum.stats.client.UserActionType;
 
 @Service
 public class EventStatisticsService {
-    private final StatsClient stats;
+    private static final Logger log = LoggerFactory.getLogger(EventStatisticsService.class);
 
-    public EventStatisticsService(StatsClient stats) {
-        this.stats = stats;
+    private final RecommendationsClient recommendations;
+
+    private final UserActionClient actions;
+
+    public EventStatisticsService(RecommendationsClient recommendations, UserActionClient actions) {
+        this.recommendations = recommendations;
+        this.actions = actions;
     }
 
-    public Map<Long, Long> views(Collection<EventEntity> list) {
+    public Map<Long, Double> ratings(Collection<EventEntity> list) {
         if (list.isEmpty()) {
             return Map.of();
         }
-        List<String> uris = list.stream().map(event -> "/events/" + event.getId()).toList();
         try {
-            List<ViewStats> found = stats.getStats(LocalDateTime.of(2000, 1, 1, 0, 0),
-                    LocalDateTime.now().plusSeconds(1), uris, true);
-            return found.stream()
-                    .collect(Collectors.toMap(stat -> parseEventId(stat.getUri()), ViewStats::getHits, (left, right) -> left));
-        } catch (StatsClientException | IllegalArgumentException exception) {
-            return Map.of();
-        }
-    }
-
-    public void recordHit(String uri, String ip, String app) {
-        try {
-            stats.saveHit(new EndpointHit(null, app == null ? "ewm-main-service" : app, uri,
-                    ip == null ? "unknown" : ip, LocalDateTime.now()));
-        } catch (StatsClientException ignore) {
-            return;
-        }
-    }
-
-    private Long parseEventId(String uri) {
-        try {
-            return Long.parseLong(uri.substring(uri.lastIndexOf('/') + 1));
+            return recommendations.interactions(list.stream().map(EventEntity::getId).toList());
         } catch (RuntimeException exception) {
-            return -1L;
+            log.warn("Recommendation service is unavailable, ratings default to 0", exception);
+            return list.stream().collect(Collectors.toMap(EventEntity::getId, event -> 0.0, (left, right) -> left));
+        }
+    }
+
+    public void view(long userId, long eventId) {
+        send(userId, eventId, UserActionType.VIEW);
+    }
+
+    public void like(long userId, long eventId) {
+        actions.collect(userId, eventId, UserActionType.LIKE);
+    }
+
+    private void send(long userId, long eventId, UserActionType type) {
+        try {
+            actions.collect(userId, eventId, type);
+        } catch (RuntimeException exception) {
+            log.warn("Could not publish {} for user {} and event {}", type, userId, eventId, exception);
         }
     }
 }

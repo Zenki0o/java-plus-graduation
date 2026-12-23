@@ -19,6 +19,8 @@ public interface ParticipationRequestRepository extends JpaRepository<Participat
 
     boolean existsByEventIdAndRequesterId(Long eventId, Long requesterId);
 
+    boolean existsByEventIdAndRequesterIdAndStatus(Long eventId, Long requesterId, RequestStatus status);
+
     @Query("select r.eventId, count(r) from ParticipationRequestEntity r "
             + "where r.eventId in :eventIds and r.status = :status group by r.eventId")
     List<Object[]> countGroupedByEventIds(@Param("eventIds") Collection<Long> eventIds,

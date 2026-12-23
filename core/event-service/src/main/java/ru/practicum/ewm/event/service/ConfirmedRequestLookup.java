@@ -37,4 +37,12 @@ public class ConfirmedRequestLookup {
             throw RemoteCalls.translate(exception);
         }
     }
+
+    public boolean attended(long userId, long eventId) {
+        try {
+            return requests.hasConfirmed(userId, eventId);
+        } catch (FeignException exception) {
+            throw RemoteCalls.translate(exception);
+        }
+    }
 }
